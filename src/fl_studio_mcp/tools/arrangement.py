@@ -71,6 +71,11 @@ def register_arrangement_tools(mcp: FastMCP) -> None:
         return call("patterns.set", index=pattern, name=name, r=red, g=green, b=blue)
 
     @mcp.tool()
+    def fl_select_pattern(pattern: int) -> dict:
+        """Select a pattern (1-based), so the step sequencer and piano roll tools act on it."""
+        return call("patterns.select", index=pattern)
+
+    @mcp.tool()
     def fl_get_playlist_tracks() -> dict:
         """List playlist tracks that have a custom name, with name and color (hex)."""
         return call("playlist.getTracks")

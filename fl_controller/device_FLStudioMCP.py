@@ -236,6 +236,9 @@ def dispatch_command(action: str, params: dict) -> dict:
         return handle_patterns_get_all()
     elif action == "patterns.set":
         return handle_patterns_set(params)
+    elif action == "patterns.select":
+        patterns.jumpToPattern(params["index"])
+        return {}
     elif action == "playlist.getTracks":
         return handle_playlist_get_tracks()
     elif action == "playlist.setTrack":
