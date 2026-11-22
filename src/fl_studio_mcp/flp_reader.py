@@ -31,7 +31,7 @@ def pitch(key: str) -> int:
 
 
 def events(raw: bytes):
-    """Yield (event id, payload) for each event in a project file."""
+    """Yield (event id, payload start, payload size) for each event in a project file."""
     pos = raw.index(b"FLdt") + 8
     while pos < len(raw):
         event, pos = raw[pos], pos + 1
@@ -49,8 +49,21 @@ def events(raw: bytes):
                 shift += 7
                 if byte < 128:
                     break
-        yield event, raw[pos:pos + size]
+        yield event, pos, size
         pos += size
+
+
+def current_playlist(raw: bytes) -> slice:
+    """Where the current arrangement's clips sit in the raw file."""
+    arrangement, current, spans = -1, 0, {}
+    for event, pos, size in events(raw):
+        if event == NEW_ARRANGEMENT:
+            arrangement += 1
+        elif event == CURRENT_ARRANGEMENT:
+            current = int.from_bytes(raw[pos:pos + size], "little")
+        elif event == PLAYLIST:
+            spans[arrangement] = slice(pos, pos + size)
+    return spans.get(current, slice(0, 0))
 
 
 def playlist_tracks(raw: bytes, channels: dict) -> list:
@@ -58,16 +71,8 @@ def playlist_tracks(raw: bytes, channels: dict) -> list:
 
     PyFLP cannot parse the playlist of FL Studio 2024+ files, so this reads it from the raw file.
     """
-    arrangement, current, blocks = -1, 0, {}
-    for event, payload in events(raw):
-        if event == NEW_ARRANGEMENT:
-            arrangement += 1
-        elif event == CURRENT_ARRANGEMENT:
-            current = int.from_bytes(payload, "little")
-        elif event == PLAYLIST:
-            blocks[arrangement] = payload
     tracks = defaultdict(lambda: {"patterns": set(), "channels": set()})
-    block = blocks.get(current, b"")
+    block = raw[current_playlist(raw)]
     for start in range(0, len(block), CLIP_SIZE):
         item, track = struct.unpack_from("<6xH4xH", block, start)
         clips = tracks[TRACK_BASE - track]
@@ -104,9 +109,14 @@ def pattern_notes(project: pyflp.Project, channels: dict) -> list:
     return result
 
 
+def newest(path: Path) -> Path:
+    """The path itself, or the newest save in a folder (arranged copies are skipped)."""
+    saves = [p for p in path.rglob("*.flp") if not p.stem.endswith("(arranged)")]
+    return max(saves, key=lambda p: p.stat().st_mtime) if path.is_dir() else path
+
+
 def main(path: Path) -> None:
-    if path.is_dir():
-        path = max(path.rglob("*.flp"), key=lambda p: p.stat().st_mtime)
+    path = newest(path)
     project = pyflp.parse(path)
     channels = {c.iid: c.name or f"Channel {c.iid}" for c in project.channels}
     print(json.dumps({
@@ -117,4 +127,5 @@ def main(path: Path) -> None:
     }))
 
 
-main(Path(sys.argv[1]))
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))
