@@ -53,17 +53,17 @@ def events(raw: bytes):
         pos += size
 
 
-def current_playlist(raw: bytes) -> slice:
-    """Where the current arrangement's clips sit in the raw file."""
-    arrangement, current, spans = -1, 0, {}
+def current_arrangement(raw: bytes, wanted: set) -> list:
+    """(event id, payload start, payload size) of the `wanted` events in the current arrangement."""
+    arrangement, current, found = -1, 0, defaultdict(list)
     for event, pos, size in events(raw):
         if event == NEW_ARRANGEMENT:
             arrangement += 1
         elif event == CURRENT_ARRANGEMENT:
             current = int.from_bytes(raw[pos:pos + size], "little")
-        elif event == PLAYLIST:
-            spans[arrangement] = slice(pos, pos + size)
-    return spans.get(current, slice(0, 0))
+        elif event in wanted:
+            found[arrangement].append((event, pos, size))
+    return found[current]
 
 
 def playlist_tracks(raw: bytes, channels: dict) -> list:
@@ -72,7 +72,7 @@ def playlist_tracks(raw: bytes, channels: dict) -> list:
     PyFLP cannot parse the playlist of FL Studio 2024+ files, so this reads it from the raw file.
     """
     tracks = defaultdict(lambda: {"patterns": set(), "channels": set()})
-    block = raw[current_playlist(raw)]
+    block = b"".join(raw[pos:pos + size] for _, pos, size in current_arrangement(raw, {PLAYLIST}))
     for start in range(0, len(block), CLIP_SIZE):
         item, track = struct.unpack_from("<6xH4xH", block, start)
         clips = tracks[TRACK_BASE - track]

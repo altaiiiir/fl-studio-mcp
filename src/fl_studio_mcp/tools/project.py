@@ -71,17 +71,22 @@ def register_project_tools(mcp: FastMCP) -> None:
         return read_project(path)
 
     @mcp.tool()
-    def fl_cleanup(path: str, rules_path: str = "", apply: bool = False) -> dict:
+    def fl_cleanup(
+        path: str, rules_path: str = "", apply: bool = False, arrange: bool = False
+    ) -> dict:
         """Plan names and colors for every channel, insert, pattern and playlist track.
 
         Reads the open project live and the saved file (for what plays where), then names and
         colors everything from the rules. Names you chose yourself for patterns and playlist
-        tracks are kept. Unmatched channels are listed and left alone. Nothing is moved.
+        tracks are kept. Unmatched channels are listed and left alone. Channels and inserts
+        are never moved. `moves` is the playlist track order that groups tracks by type.
 
         Args:
             path: A .flp file, or a project folder (its newest .flp). Save the project first.
             rules_path: Your own copy of cleanup_rules.json (default: the one that ships)
-            apply: False returns the plan only; True also applies it to the open project
+            apply: False returns the plan only; True also applies the names to the open project
+            arrange: True also writes a copy of the saved file with the playlist tracks grouped
+                (see fl_arrange_project). Apply and save first so the names travel with the tracks.
         """
         from fl_studio_mcp.utils.connection import get_connection
 
@@ -102,19 +107,22 @@ def register_project_tools(mcp: FastMCP) -> None:
         if apply:
             kinds = ("channels", "inserts", "patterns", "playlist_tracks")
             result["applied"] = apply_names(**{kind: result[kind] for kind in kinds})
+        if arrange and result["moves"]:
+            result["arranged"] = run_script(
+                "flp_arrange.py", str(newest(path)), json.dumps(result["moves"])
+            )
         return result
 
     @mcp.tool()
     def fl_arrange_project(path: str, moves: dict[int, int]) -> dict:
-        """EXPERIMENTAL: write a copy of a saved project with playlist clips moved to other tracks.
+        """EXPERIMENTAL: write a copy of a saved project with playlist tracks moved.
 
         The original is never changed; the copy is saved next to it as "<name> (arranged).flp".
-        Open the copy in FL to see the result. Track names and colors do not move with the
-        clips, so set them again afterwards.
+        Open the copy in FL to see the result. Clips, names and colors move with their track.
 
         Args:
             path: A .flp file, or a project folder (its newest .flp, including Backup autosaves)
             moves: Old playlist track number to new track number (1-based). Tracks not listed
-                stay where they are. No two tracks may end up on the same track.
+                stay where they are. The moves must swap tracks around, never put two on one.
         """
         return run_script("flp_arrange.py", str(newest(path)), json.dumps(moves))

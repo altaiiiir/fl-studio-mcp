@@ -45,7 +45,8 @@ def summarize(items: list[tuple[str, dict]]) -> tuple[str, dict]:
 def plan(
     rules: dict, channels: list, live_patterns: list, live_tracks: list, project: dict
 ) -> dict:
-    """Return {channels, inserts, patterns, playlist_tracks, unmatched} for fl_apply_names."""
+    """Return names and colors for fl_apply_names, plus `moves` (playlist track order) and
+    `unmatched` (channels with no type)."""
     types = rules["types"]
     by_name = {t["name"]: t for t in types}
     notes = project["patterns"]
@@ -90,17 +91,27 @@ def plan(
         counts = {c: s["notes"] for c, s in pattern["channels"].items() if c in info}
         return [info[c] for c in sorted(counts, key=counts.get, reverse=True)]
 
-    played = {p["index"]: loudest_first(p) for p in notes if p["index"] in default}
+    played = {p["index"]: loudest_first(p) for p in notes}
 
-    custom = {t["index"] for t in live_tracks}
-    on_track = {
+    contents = {  # playlist track -> what plays on it
         row["track"]: sounds(
             [pair for i in row["patterns"] for pair in played.get(i, [])]
             + [info[c] for c in row["channels"] if c in info]
         )
         for row in project["playlist"]
-        if row["track"] not in custom
     }
+    custom = {t["index"] for t in live_tracks}
+    on_track = {track: group for track, group in contents.items() if track not in custom}
+
+    # Group tracks by type, in the rules' order, using the track numbers already in use.
+    order = rules["order"]
+
+    def rank(track: int) -> tuple:
+        kind = contents[track][0][1]["name"] if contents[track] else ""
+        return order.index(kind) if kind in order else len(order), track
+
+    used = sorted(contents)
+    moves = {old: new for old, new in zip(sorted(used, key=rank), used) if old != new}
 
     return {
         "channels": [
@@ -109,7 +120,8 @@ def plan(
             if c["name"] in info
         ],
         "inserts": labelled({i: sounds(group) for i, group in routed.items()}),
-        "patterns": labelled(played),
+        "patterns": labelled({i: group for i, group in played.items() if i in default}),
         "playlist_tracks": labelled(on_track),
+        "moves": moves,
         "unmatched": unmatched,
     }

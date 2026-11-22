@@ -1,6 +1,7 @@
 {
   "strip": ["KSHMR", "MB"],
   "melodic": "Synth",
+  "order": ["Synth", "Bass", "Kick", "Snare", "Perc", "FX", "Vocal", "Automation"],
   "types": [
     {"name": "Automation", "plural": "Auto", "automation": true, "color": [130, 130, 130],
      "match": "volume|freq|mix level|\\binsert \\d+|^auto:"},
