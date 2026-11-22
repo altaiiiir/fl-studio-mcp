@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,6 +15,30 @@ if TYPE_CHECKING:
 # pyflp 2.2.1 cannot read FL Studio 2024+ files; this pins the fix from PyFLP PR #208.
 PYFLP = "pyflp @ git+https://github.com/thereisnotime/PyFLP@63b4eb484098c4550d32053fe847416c00d401ef"
 PACKAGE = Path(__file__).parent.parent
+
+
+def newest(path: str) -> Path:
+    """The file itself, or the newest save in a folder (arranged copies are skipped)."""
+    folder = Path(path)
+    if not folder.is_dir():
+        return folder
+    saves = [p for p in folder.rglob("*.flp") if not p.stem.endswith("(arranged)")]
+    return max(saves, key=lambda p: p.stat().st_mtime)
+
+
+def read_project(path: str) -> dict:
+    """Read a project file, reusing the last result while the file is unchanged."""
+    file = newest(path)
+    stat = file.stat()
+    key = hashlib.sha1(f"{file}|{stat.st_size}|{stat.st_mtime_ns}".encode()).hexdigest()
+    cache = Path(tempfile.gettempdir()) / "fl-studio-mcp" / f"{key}.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    result = run_script("flp_reader.py", str(file))
+    if "error" not in result:
+        cache.parent.mkdir(exist_ok=True)
+        cache.write_text(json.dumps(result))
+    return result
 
 
 def run_script(script: str, *args: str) -> dict:
@@ -38,7 +64,7 @@ def register_project_tools(mcp: FastMCP) -> None:
         Args:
             path: A .flp file, or a project folder (its newest .flp, including Backup autosaves)
         """
-        return run_script("flp_reader.py", path)
+        return read_project(path)
 
     @mcp.tool()
     def fl_arrange_project(path: str, moves: dict[int, int]) -> dict:
@@ -53,4 +79,4 @@ def register_project_tools(mcp: FastMCP) -> None:
             moves: Old playlist track number to new track number (1-based). Tracks not listed
                 stay where they are. No two tracks may end up on the same track.
         """
-        return run_script("flp_arrange.py", path, json.dumps(moves))
+        return run_script("flp_arrange.py", str(newest(path)), json.dumps(moves))

@@ -109,14 +109,7 @@ def pattern_notes(project: pyflp.Project, channels: dict) -> list:
     return result
 
 
-def newest(path: Path) -> Path:
-    """The path itself, or the newest save in a folder (arranged copies are skipped)."""
-    saves = [p for p in path.rglob("*.flp") if not p.stem.endswith("(arranged)")]
-    return max(saves, key=lambda p: p.stat().st_mtime) if path.is_dir() else path
-
-
 def main(path: Path) -> None:
-    path = newest(path)
     project = pyflp.parse(path)
     channels = {c.iid: c.name or f"Channel {c.iid}" for c in project.channels}
     print(json.dumps({

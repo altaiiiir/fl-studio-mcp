@@ -1,6 +1,6 @@
 """Write a copy of an FL Studio project with its playlist clips moved to other tracks.
 
-Usage: flp_arrange.py <project .flp or folder> '{"old track": new track, ...}'
+Usage: flp_arrange.py <project .flp> '{"old track": new track, ...}'
 Runs in the same Python 3.11 environment as flp_reader.py (see tools/project.py).
 The original file is never changed.
 """
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from flp_reader import CLIP_SIZE, TRACK_BASE, current_playlist, newest  # noqa: E402
+from flp_reader import CLIP_SIZE, TRACK_BASE, current_playlist  # noqa: E402
 
 TRACK_OFFSET = 12  # where a clip stores its track number
 
@@ -30,7 +30,6 @@ def move_clips(raw: bytes, moves: dict[int, int]) -> bytes:
 
 
 def main(path: Path, moves: dict[int, int]) -> None:
-    path = newest(path)
     copy = path.with_name(f"{path.stem} (arranged).flp")
     copy.write_bytes(move_clips(path.read_bytes(), moves))
     print(json.dumps({"file": str(copy)}))
