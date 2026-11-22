@@ -51,3 +51,50 @@ def register_arrangement_tools(mcp: FastMCP) -> None:
             blue: Blue component (0-255)
         """
         return call("playlist.setTrack", index=track, name=name, r=red, g=green, b=blue)
+
+    @mcp.tool()
+    def fl_apply_names(
+        channels: list[dict] | None = None,
+        inserts: list[dict] | None = None,
+        patterns: list[dict] | None = None,
+        playlist_tracks: list[dict] | None = None,
+    ) -> dict:
+        """Rename and recolor many items in one call (much faster than one call per item).
+
+        Each item is {"index": int, "name": str, "color": [red, green, blue]}.
+        Channel and insert indexes are 0-based; pattern and playlist track indexes are 1-based.
+
+        Args:
+            channels: Channel rack channels
+            inserts: Mixer inserts
+            patterns: Patterns
+            playlist_tracks: Playlist tracks
+        """
+        commands = []
+        for kind, items in [
+            ("channels", channels),
+            ("inserts", inserts),
+            ("patterns", patterns),
+            ("playlist_tracks", playlist_tracks),
+        ]:
+            for item in items or []:
+                r, g, b = item["color"]
+                index, name, color = item["index"], item["name"], {"r": r, "g": g, "b": b}
+                if kind == "channels":
+                    commands += [
+                        ("channels.setName", {"index": index, "name": name}),
+                        ("channels.setColor", {"index": index, **color}),
+                    ]
+                elif kind == "inserts":
+                    commands += [
+                        ("mixer.setTrackName", {"track": index, "name": name}),
+                        ("mixer.setTrackColor", {"track": index, **color}),
+                    ]
+                else:
+                    action = "patterns.set" if kind == "patterns" else "playlist.setTrack"
+                    commands.append((action, {"index": index, "name": name, **color}))
+        result = call("batch", commands=[{"action": a, "params": p} for a, p in commands])
+        if "error" in result:
+            return result
+        errors = [r["error"] for r in result["results"] if "error" in r]
+        return {"applied": len(commands) - len(errors), "errors": errors}

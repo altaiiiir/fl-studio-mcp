@@ -241,8 +241,20 @@ def dispatch_command(action: str, params: dict) -> dict:
     elif action == "playlist.setTrack":
         return handle_playlist_set_track(params)
 
+    # Run many commands in one round trip
+    elif action == "batch":
+        return {"results": [_safe_dispatch(c["action"], c["params"]) for c in params["commands"]]}
+
     else:
         return {"error": f"Unknown action: {action}"}
+
+
+def _safe_dispatch(action: str, params: dict) -> dict:
+    """Dispatch one command, turning an exception into an error result."""
+    try:
+        return dispatch_command(action, params)
+    except Exception as e:
+        return {"error": f"{action}: {e}"}
 
 
 # =============================================================================
