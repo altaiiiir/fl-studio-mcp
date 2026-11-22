@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from flp_reader import CLIP_SIZE, PLAYLIST, TRACK_BASE, current_arrangement  # noqa: E402
+from flp_reader import PLAYLIST, TRACK_BASE, clip_size, current_arrangement  # noqa: E402
 
 TRACK_DATA = 238  # a track's settings, followed by two more events: a flag and its optional name
 TRACK_EVENTS = {TRACK_DATA, 43, 239}
@@ -49,7 +49,7 @@ def move_tracks(raw: bytes, moves: dict[int, int]) -> bytes:
     data[first:last] = b"".join(tracks)
 
     for event, pos, size in current_arrangement(raw, {PLAYLIST}):
-        for start in range(pos, pos + size, CLIP_SIZE):
+        for start in range(pos, pos + size, clip_size(raw[pos:pos + size])):
             (track,) = struct.unpack_from("<H", data, start + TRACK_OFFSET)
             struct.pack_into("<H", data, start + TRACK_OFFSET, TRACK_BASE - new[TRACK_BASE - track])
     return bytes(data)

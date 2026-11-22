@@ -34,7 +34,8 @@ def read_project(path: str) -> dict:
     """Read a project file, reusing the last result while the file is unchanged."""
     file = newest(path)
     stat = file.stat()
-    key = hashlib.sha1(f"{file}|{stat.st_size}|{stat.st_mtime_ns}".encode()).hexdigest()
+    reader = (PACKAGE / "flp_reader.py").read_bytes()  # a changed reader must not reuse old results
+    key = hashlib.sha1(f"{file}|{stat.st_size}|{stat.st_mtime_ns}".encode() + reader).hexdigest()
     cache = Path(tempfile.gettempdir()) / "fl-studio-mcp" / f"{key}.json"
     if cache.exists():
         return json.loads(cache.read_text())

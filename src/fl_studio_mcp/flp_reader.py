@@ -20,9 +20,10 @@ NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 NEW_ARRANGEMENT, CURRENT_ARRANGEMENT, PLAYLIST = 99, 100, 233
 # FL Studio 2024+ writes this dword-range event with a 3-byte payload.
 SHORT_DWORD = 172
-# Playlist clips are 88-byte records. A clip's item index above PATTERN_BASE is a pattern
+# Playlist clips are fixed-size records (the size depends on the FL Studio version). Each starts
+# with a position, then PATTERN_BASE. A clip's item index above PATTERN_BASE is a pattern
 # (index - PATTERN_BASE); otherwise it is a channel clip. Tracks are numbered down from 500.
-CLIP_SIZE, PATTERN_BASE, TRACK_BASE = 88, 20480, 500
+CLIP_SIZES, PATTERN_BASE, TRACK_BASE = (88, 60, 32), 20480, 500
 
 
 def pitch(key: str) -> int:
@@ -53,6 +54,17 @@ def events(raw: bytes):
         pos += size
 
 
+def clip_size(block: bytes) -> int:
+    """The record size that splits a playlist block into clips that all start correctly."""
+    for size in CLIP_SIZES:
+        starts = range(0, len(block), size)
+        if len(block) % size == 0 and all(
+            struct.unpack_from("<H", block, s + 4)[0] == PATTERN_BASE for s in starts
+        ):
+            return size
+    raise ValueError("Unknown playlist format; this FL Studio version is not supported")
+
+
 def current_arrangement(raw: bytes, wanted: set) -> list:
     """(event id, payload start, payload size) of the `wanted` events in the current arrangement."""
     arrangement, current, found = -1, 0, defaultdict(list)
@@ -73,7 +85,7 @@ def playlist_tracks(raw: bytes, channels: dict) -> list:
     """
     tracks = defaultdict(lambda: {"patterns": set(), "channels": set()})
     block = b"".join(raw[pos:pos + size] for _, pos, size in current_arrangement(raw, {PLAYLIST}))
-    for start in range(0, len(block), CLIP_SIZE):
+    for start in range(0, len(block), clip_size(block)):
         item, track = struct.unpack_from("<6xH4xH", block, start)
         clips = tracks[TRACK_BASE - track]
         if item > PATTERN_BASE:
