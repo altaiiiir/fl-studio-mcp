@@ -1,0 +1,115 @@
+"""Plan names and colors for a project's channels, inserts, patterns and playlist tracks.
+
+Pure functions: the rules come from cleanup_rules.json (or your own copy), the project from
+the live FL state plus fl_read_project. Nothing here is specific to one project.
+"""
+
+import re
+from collections import Counter, defaultdict
+
+DEFAULT_PATTERN = re.compile(r"Pattern \d+")
+KEY = re.compile(r"\s*\([A-G][#b]?m?\)$")  # a sample's key, like "(D)"
+
+
+def clean(name: str, strip: list[str]) -> str:
+    """A sample name without pack words, file numbers and stray dashes."""
+    name = name.replace("_", " ")
+    if " " not in name:
+        name = name.replace("-", " ")
+    for word in strip:
+        name = re.sub(rf"\b{re.escape(word)}\b", "", name, flags=re.I)
+    name = re.sub(r"\(\d+\)|\b\d{2,}\b", "", name)
+    name = re.sub(r"\s*-\s*(?=\(|$)", " ", name)
+    return " ".join(name.split())
+
+
+def numbered(labels: list[str]) -> list[str]:
+    """Add 1, 2, ... to labels that repeat."""
+    total, seen, result = Counter(labels), Counter(), []
+    for label in labels:
+        seen[label] += 1
+        result.append(f"{label} {seen[label]}" if total[label] > 1 else label)
+    return result
+
+
+def summarize(items: list[tuple[str, dict]]) -> tuple[str, dict]:
+    """One name and type for a group of (channel name, type): the channel, else the type."""
+    names = list(dict.fromkeys(KEY.sub("", name) for name, _ in items))
+    types = {t["name"]: t for _, t in items}
+    if len(names) == 1:
+        return names[0], items[0][1]
+    top = next(iter(types.values()))
+    return (top["plural"] if len(types) == 1 else "Mixed"), top
+
+
+def plan(
+    rules: dict, channels: list, live_patterns: list, live_tracks: list, project: dict
+) -> dict:
+    """Return {channels, inserts, patterns, playlist_tracks, unmatched} for fl_apply_names."""
+    types = rules["types"]
+    by_name = {t["name"]: t for t in types}
+    notes = project["patterns"]
+    melodic = {c for p in notes for c, s in p["channels"].items() if s["lowest"] != s["highest"]}
+
+    info, unmatched = {}, []  # old channel name -> (new name, type)
+    for ch in channels:
+        old = ch["name"]
+        kind = next((t for t in types if re.search(t["match"], old, re.I)), None)
+        if kind is None and old in melodic:
+            kind = by_name[rules["melodic"]]
+        if kind is None:
+            unmatched.append(old)
+        elif kind.get("automation"):
+            info[old] = (old if old.lower().startswith("auto:") else f"Auto: {old}", kind)
+        else:
+            info[old] = (clean(old, rules["strip"]) or old, kind)
+    plain = [o for o, (_, t) in info.items() if not t.get("automation")]
+    for old, name in zip(plain, numbered([info[o][0] for o in plain])):
+        info[old] = (name, info[old][1])
+
+    def labelled(groups: dict) -> list:
+        """Items for {index: [(channel name, type), ...]}, one name per group, repeats numbered."""
+        summary = {i: summarize(group) for i, group in groups.items() if group}
+        names = numbered([name for name, _ in summary.values()])
+        return [
+            {"index": i, "name": name, "color": kind["color"]}
+            for i, name, (_, kind) in zip(summary, names, summary.values())
+        ]
+
+    def sounds(group: list) -> list:
+        """Ignore automation unless it is all there is."""
+        return [pair for pair in group if not pair[1].get("automation")] or group
+
+    routed = defaultdict(list)  # insert number -> the channels sent to it
+    for ch in channels:
+        if ch["name"] in info and ch["target_fx_track"] > 0:
+            routed[ch["target_fx_track"]].append(info[ch["name"]])
+
+    default = {p["index"] for p in live_patterns if DEFAULT_PATTERN.fullmatch(p["name"])}
+    def loudest_first(pattern: dict) -> list:
+        counts = {c: s["notes"] for c, s in pattern["channels"].items() if c in info}
+        return [info[c] for c in sorted(counts, key=counts.get, reverse=True)]
+
+    played = {p["index"]: loudest_first(p) for p in notes if p["index"] in default}
+
+    custom = {t["index"] for t in live_tracks}
+    on_track = {
+        row["track"]: sounds(
+            [pair for i in row["patterns"] for pair in played.get(i, [])]
+            + [info[c] for c in row["channels"] if c in info]
+        )
+        for row in project["playlist"]
+        if row["track"] not in custom
+    }
+
+    return {
+        "channels": [
+            {"index": c["index"], "name": info[c["name"]][0], "color": info[c["name"]][1]["color"]}
+            for c in channels
+            if c["name"] in info
+        ],
+        "inserts": labelled({i: sounds(group) for i, group in routed.items()}),
+        "patterns": labelled(played),
+        "playlist_tracks": labelled(on_track),
+        "unmatched": unmatched,
+    }

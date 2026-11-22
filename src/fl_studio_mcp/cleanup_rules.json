@@ -1,0 +1,22 @@
+{
+  "strip": ["KSHMR", "MB"],
+  "melodic": "Synth",
+  "types": [
+    {"name": "Automation", "plural": "Auto", "automation": true, "color": [130, 130, 130],
+     "match": "volume|freq|mix level|\\binsert \\d+|^auto:"},
+    {"name": "Kick", "plural": "Kicks", "color": [230, 70, 70],
+     "match": "\\bkick"},
+    {"name": "Snare", "plural": "Snares", "color": [240, 140, 50],
+     "match": "\\b(snare|clap|rim)"},
+    {"name": "Perc", "plural": "Perc", "color": [240, 200, 60],
+     "match": "\\b(hats?|perc\\w*|shaker|toms?)\\b"},
+    {"name": "Bass", "plural": "Bass", "color": [150, 90, 210],
+     "match": "\\b(bass|bas|sub)\\b"},
+    {"name": "Synth", "plural": "Synths", "color": [70, 130, 220],
+     "match": "\\b(synth|lead|pluck|pad|keys|arp|melody)"},
+    {"name": "FX", "plural": "FX", "color": [80, 190, 120],
+     "match": "\\b(fx|sweep|riser|impact|lazer|drop|transition|trans)\\b"},
+    {"name": "Vocal", "plural": "Vocals", "color": [230, 100, 170],
+     "match": "\\b(vocal|vox|loop)\\b"}
+  ]
+}

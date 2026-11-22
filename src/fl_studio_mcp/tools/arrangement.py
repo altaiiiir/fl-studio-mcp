@@ -8,6 +8,42 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 
+def apply_names(channels=None, inserts=None, patterns=None, playlist_tracks=None) -> dict:
+    """Rename and recolor items in FL with one batch command."""
+    from fl_studio_mcp.utils.connection import get_connection
+
+    commands = []
+    for kind, items in [
+        ("channels", channels),
+        ("inserts", inserts),
+        ("patterns", patterns),
+        ("playlist_tracks", playlist_tracks),
+    ]:
+        for item in items or []:
+            r, g, b = item["color"]
+            index, name, color = item["index"], item["name"], {"r": r, "g": g, "b": b}
+            if kind == "channels":
+                commands += [
+                    ("channels.setName", {"index": index, "name": name}),
+                    ("channels.setColor", {"index": index, **color}),
+                ]
+            elif kind == "inserts":
+                commands += [
+                    ("mixer.setTrackName", {"track": index, "name": name}),
+                    ("mixer.setTrackColor", {"track": index, **color}),
+                ]
+            else:
+                action = "patterns.set" if kind == "patterns" else "playlist.setTrack"
+                commands.append((action, {"index": index, "name": name, **color}))
+    result = get_connection().send_command(
+        "batch", {"commands": [{"action": a, "params": p} for a, p in commands]}
+    )
+    if not result.get("success"):
+        return {"error": result.get("error", "Unknown error")}
+    errors = [r["error"] for r in result["results"] if "error" in r]
+    return {"applied": len(commands) - len(errors), "errors": errors}
+
+
 def register_arrangement_tools(mcp: FastMCP) -> None:
     """Register pattern and playlist track tools with the MCP server."""
     from fl_studio_mcp.utils.connection import get_connection
@@ -70,31 +106,4 @@ def register_arrangement_tools(mcp: FastMCP) -> None:
             patterns: Patterns
             playlist_tracks: Playlist tracks
         """
-        commands = []
-        for kind, items in [
-            ("channels", channels),
-            ("inserts", inserts),
-            ("patterns", patterns),
-            ("playlist_tracks", playlist_tracks),
-        ]:
-            for item in items or []:
-                r, g, b = item["color"]
-                index, name, color = item["index"], item["name"], {"r": r, "g": g, "b": b}
-                if kind == "channels":
-                    commands += [
-                        ("channels.setName", {"index": index, "name": name}),
-                        ("channels.setColor", {"index": index, **color}),
-                    ]
-                elif kind == "inserts":
-                    commands += [
-                        ("mixer.setTrackName", {"track": index, "name": name}),
-                        ("mixer.setTrackColor", {"track": index, **color}),
-                    ]
-                else:
-                    action = "patterns.set" if kind == "patterns" else "playlist.setTrack"
-                    commands.append((action, {"index": index, "name": name, **color}))
-        result = call("batch", commands=[{"action": a, "params": p} for a, p in commands])
-        if "error" in result:
-            return result
-        errors = [r["error"] for r in result["results"] if "error" in r]
-        return {"applied": len(commands) - len(errors), "errors": errors}
+        return apply_names(channels, inserts, patterns, playlist_tracks)

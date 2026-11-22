@@ -9,12 +9,16 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fl_studio_mcp.cleanup import plan
+from fl_studio_mcp.tools.arrangement import apply_names
+
 if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 # pyflp 2.2.1 cannot read FL Studio 2024+ files; this pins the fix from PyFLP PR #208.
 PYFLP = "pyflp @ git+https://github.com/thereisnotime/PyFLP@63b4eb484098c4550d32053fe847416c00d401ef"
 PACKAGE = Path(__file__).parent.parent
+RULES = PACKAGE / "cleanup_rules.json"
 
 
 def newest(path: str) -> Path:
@@ -65,6 +69,40 @@ def register_project_tools(mcp: FastMCP) -> None:
             path: A .flp file, or a project folder (its newest .flp, including Backup autosaves)
         """
         return read_project(path)
+
+    @mcp.tool()
+    def fl_cleanup(path: str, rules_path: str = "", apply: bool = False) -> dict:
+        """Plan names and colors for every channel, insert, pattern and playlist track.
+
+        Reads the open project live and the saved file (for what plays where), then names and
+        colors everything from the rules. Names you chose yourself for patterns and playlist
+        tracks are kept. Unmatched channels are listed and left alone. Nothing is moved.
+
+        Args:
+            path: A .flp file, or a project folder (its newest .flp). Save the project first.
+            rules_path: Your own copy of cleanup_rules.json (default: the one that ships)
+            apply: False returns the plan only; True also applies it to the open project
+        """
+        from fl_studio_mcp.utils.connection import get_connection
+
+        def live(action: str) -> dict:
+            return get_connection().send_command(action, {})
+
+        project = read_project(path)
+        if "error" in project:
+            return project
+        rules = json.loads(Path(rules_path or RULES).read_text())
+        result = plan(
+            rules,
+            live("channels.getAll")["channels"],
+            live("patterns.getAll")["patterns"],
+            live("playlist.getTracks")["tracks"],
+            project,
+        )
+        if apply:
+            kinds = ("channels", "inserts", "patterns", "playlist_tracks")
+            result["applied"] = apply_names(**{kind: result[kind] for kind in kinds})
+        return result
 
     @mcp.tool()
     def fl_arrange_project(path: str, moves: dict[int, int]) -> dict:
