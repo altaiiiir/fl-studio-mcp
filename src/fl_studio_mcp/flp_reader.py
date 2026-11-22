@@ -98,7 +98,7 @@ def playlist_tracks(raw: bytes, channels: dict) -> list:
     ]
 
 
-def pattern_notes(project: pyflp.Project, channels: dict) -> list:
+def pattern_notes(project: pyflp.Project, channels: dict, samples: dict) -> list:
     """Each pattern that has notes, with note count and range per channel."""
     result = []
     for pattern in project.patterns:
@@ -114,6 +114,7 @@ def pattern_notes(project: pyflp.Project, channels: dict) -> list:
                         "notes": len(k),
                         "lowest": min(k, key=pitch),
                         "highest": max(k, key=pitch),
+                        "sample": samples.get(channel, ""),
                     }
                     for channel, k in keys.items()
                 },
@@ -124,10 +125,16 @@ def pattern_notes(project: pyflp.Project, channels: dict) -> list:
 def main(path: Path) -> None:
     project = pyflp.parse(path)
     channels = {c.iid: c.name or f"Channel {c.iid}" for c in project.channels}
+    # FL names a pattern after the sample when you drag one in, so keep each channel's sample name.
+    samples = {
+        channels[c.iid]: Path(str(c.sample_path)).stem
+        for c in project.channels
+        if getattr(c, "sample_path", None)
+    }
     print(json.dumps({
         "file": str(path),
         "tempo": project.tempo,
-        "patterns": pattern_notes(project, channels),
+        "patterns": pattern_notes(project, channels, samples),
         "playlist": playlist_tracks(path.read_bytes(), channels),
     }))
 

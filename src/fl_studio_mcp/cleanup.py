@@ -8,7 +8,18 @@ import re
 from collections import Counter, defaultdict
 
 DEFAULT_PATTERN = re.compile(r"Pattern \d+")
+AUTO_SUFFIX = re.compile(r" #\d+$")  # FL adds " #2" to repeated sample names
 KEY = re.compile(r"\s*\([A-G][#b]?m?\)$")  # a sample's key, like "(D)"
+
+
+def is_unset(color: str) -> bool:
+    """True for FL's default dark gray, like "#252a2e", so a color someone picked is kept."""
+    return max(int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)) < 0x40
+
+
+def auto_names(pattern: dict) -> set:
+    """Names FL gives a pattern by itself: its channels' names and their sample names."""
+    return set(pattern["channels"]) | {s["sample"] for s in pattern["channels"].values()}
 
 
 def clean(name: str, strip: list[str]) -> str:
@@ -86,7 +97,23 @@ def plan(
         if ch["name"] in info and ch["target_fx_track"] > 0:
             routed[ch["target_fx_track"]].append(info[ch["name"]])
 
-    default = {p["index"] for p in live_patterns if DEFAULT_PATTERN.fullmatch(p["name"])}
+    live_name = {p["index"]: p["name"] for p in live_patterns}
+    default = {  # still named "Pattern N", or named after its own sample by FL
+        p["index"]
+        for p in notes
+        if DEFAULT_PATTERN.fullmatch(live_name.get(p["index"], ""))
+        or AUTO_SUFFIX.sub("", live_name.get(p["index"], "")) in auto_names(p)
+    }
+
+    def kept(live: list, groups: dict) -> list:
+        """Keep names someone chose, but color them if they still have the default dark color."""
+        by_index = {item["index"]: item for item in live}
+        return [
+            {"index": i, "name": by_index[i]["name"], "color": summarize(group)[1]["color"]}
+            for i, group in groups.items()
+            if group and i in by_index and is_unset(by_index[i]["color"])
+        ]
+
     def loudest_first(pattern: dict) -> list:
         counts = {c: s["notes"] for c, s in pattern["channels"].items() if c in info}
         return [info[c] for c in sorted(counts, key=counts.get, reverse=True)]
@@ -120,8 +147,10 @@ def plan(
             if c["name"] in info
         ],
         "inserts": labelled({i: sounds(group) for i, group in routed.items()}),
-        "patterns": labelled({i: group for i, group in played.items() if i in default}),
-        "playlist_tracks": labelled(on_track),
+        "patterns": labelled({i: group for i, group in played.items() if i in default})
+        + kept(live_patterns, {i: g for i, g in played.items() if i not in default}),
+        "playlist_tracks": labelled(on_track)
+        + kept(live_tracks, {t: g for t, g in contents.items() if t in custom}),
         "moves": moves,
         "unmatched": unmatched,
     }
