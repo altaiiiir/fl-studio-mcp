@@ -475,10 +475,11 @@ def _rgb(params: dict) -> int:
 
 
 def handle_patterns_get_all() -> dict:
-    """List all patterns (1-based) with name and color."""
+    """List all non-empty or customized patterns (1-based) with name and color."""
     return {"patterns": [
         {"index": i, "name": patterns.getPatternName(i), "color": _hex(patterns.getPatternColor(i))}
-        for i in range(1, patterns.patternCount() + 1)
+        for i in range(1, patterns.patternMax() + 1)
+        if not patterns.isPatternDefault(i)
     ]}
 
 
