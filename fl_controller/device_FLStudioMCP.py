@@ -25,6 +25,7 @@ from pathlib import Path
 
 # FL Studio API modules (available when running inside FL Studio)
 import channels
+import general
 import midi
 import mixer
 import patterns
@@ -144,6 +145,8 @@ def dispatch_command(action: str, params: dict) -> dict:
         return handle_transport_set_loop_mode(params)
     elif action == "transport.setPlaybackSpeed":
         return handle_transport_set_playback_speed(params)
+    elif action == "transport.setTempo":
+        return handle_transport_set_tempo(params)
 
     # Mixer commands
     elif action == "mixer.getTrackCount":
@@ -314,6 +317,17 @@ def handle_transport_set_playback_speed(params: dict) -> dict:
     speed = params.get("speed", 1.0)
     transport.setPlaybackSpeed(speed)
     return {"speed": speed}
+
+
+def handle_transport_set_tempo(params: dict) -> dict:
+    """Set project tempo in BPM."""
+    bpm = params.get("bpm", 120)
+    general.processRECEvent(
+        midi.REC_Tempo,
+        int(round(bpm * 1000)),
+        midi.REC_Control | midi.REC_UpdateControl,
+    )
+    return {"tempo": mixer.getCurrentTempo() / 1000}
 
 
 # =============================================================================

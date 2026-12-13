@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -77,6 +78,24 @@ def register_transport_tools(mcp: FastMCP) -> None:
             "loop_mode": result.get("loop_mode", "pattern"),
             "tempo": result.get("tempo"),
         }
+
+    @mcp.tool()
+    def fl_set_tempo(bpm: float) -> dict:
+        """Set the project tempo in FL Studio.
+
+        Args:
+            bpm: Tempo in beats per minute, from 10 to 522.
+        """
+        if not math.isfinite(bpm) or not 10 <= bpm <= 522:
+            return {"error": "bpm must be a finite number between 10 and 522"}
+
+        conn = get_connection()
+        result = conn.send_command("transport.setTempo", {"bpm": bpm})
+
+        if not result.get("success", False) and "error" in result:
+            return {"error": result["error"]}
+
+        return {"tempo": result.get("tempo", bpm)}
 
     @mcp.tool()
     def fl_set_song_position(position: float, mode: int = 2) -> str:

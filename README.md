@@ -283,6 +283,7 @@ fl-studio-mcp
 | `fl_stop` | Stop playback |
 | `fl_record` | Toggle recording |
 | `fl_get_transport_status` | Get playback/recording state |
+| `fl_set_tempo` | Set project tempo (10-522 BPM) |
 | `fl_set_song_position` | Set playback position |
 | `fl_get_song_length` | Get song duration |
 | `fl_set_loop_mode` | Switch between pattern/song mode |
